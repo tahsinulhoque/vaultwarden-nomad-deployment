@@ -55,35 +55,16 @@ The implementation includes:
 
 ## Architecture
 
-``` text
-                         Bitwarden Client
-                                |
-                         HTTPS / TLS
-                                |
-                         Nginx Reverse Proxy
-                         /               \
-                        /                 \
-             vaultwarden.local     vaultwarden-restore.local
-                     |                       |
-              Nomad allocation        Nomad allocation
-              vaultwarden             vaultwarden-restore
-                     |                       |
-              /opt/vaultwarden/data   /opt/vaultwarden/restore-final
-                     |                       |
-                 SQLite DB              Restored SQLite DB
+![Vaultwarden Nomad Architecture](screenshots/Architecture.png)
 
-              Cron (daily at 02:00)
-                       |
-                 scripts/backup.sh
-                       |
-                backups/*.tar.gz
-                       |
-                scripts/restore.sh
-```
+The diagram illustrates the primary and restore Vaultwarden instances,
+their separate persistent SQLite data directories, HTTPS access through
+Nginx, and the scheduled backup and restore workflow.
 
 The primary and restore services are separate Nomad jobs/allocations.
 The restore job uses a distinct host volume so that the restore
 demonstration does not overwrite the primary instance's data.
+
 
 ## Technology Stack
 
