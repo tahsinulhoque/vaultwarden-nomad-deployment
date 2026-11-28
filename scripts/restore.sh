@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 BACKUP_FILE="${1:-}"
-RESTORE_DIR="/opt/vaultwarden/restore-data"
+RESTORE_DIR="/opt/vaultwarden/restore-final"
 STAGING_DIR="$(mktemp -d)"
 
 cleanup() {
