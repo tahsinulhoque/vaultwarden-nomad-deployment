@@ -1,5 +1,4 @@
 # Vaultwarden — Self-Hosted Password Manager on HashiCorp Nomad
-
 A self-hosted password manager deployment using **Vaultwarden, Docker, HashiCorp Nomad, persistent host storage, and Nginx**.
 
 This project is part of **Springer Capital Assignment #3**.
@@ -25,29 +24,26 @@ The deployment uses a local testing environment with a self-signed SSL certifica
 
 ```text
 Bitwarden-Compatible Client
-          |
-          | HTTPS
-          |
-   Nginx Reverse Proxy
-          |
-          | HTTP
-          |
-   Vaultwarden Service
-     (Docker Container)
-          |
-    HashiCorp Nomad
-          |
-          |
-   Persistent Host Volume
-   /opt/vaultwarden/data
-          |
-          |
-   SQLite Database &
-   Application Data
-          |
-          |
-    Backup Storage
-     (Pending)
+         |
+         | HTTPS
+         |
+  Nginx Reverse Proxy
+         |
+         | HTTP
+         |
+  Vaultwarden Service
+    (Docker Container)
+         |
+   HashiCorp Nomad
+         |
+  Persistent Host Volume
+  /opt/vaultwarden/data
+         |
+  SQLite Database &
+  Application Data
+         |
+   Backup Storage
+      (Pending)
 ```
 
 **HTTPS configuration:** Local self-signed certificate.
@@ -123,7 +119,11 @@ nomad node status -self -verbose
 
 The volume is mounted inside the Vaultwarden container at `/data`.
 
-**Note:** Persistence across an application restart still needs to be demonstrated.
+**Persistent data verified:**
+
+- `db.sqlite3` — SQLite database
+- `rsa_key.pem` — RSA key file
+- SQLite runtime files and application data
 
 ### 3. Vaultwarden Deployment — Completed
 
@@ -142,7 +142,7 @@ nomad job validate nomad/vaultwarden.nomad
 Deployed Vaultwarden:
 
 ```bash
-nomad job run nomad/vaultwarden.nomad
+nomad job run -var-file=secrets/admin-token.vars nomad/vaultwarden.nomad
 ```
 
 Verified the deployment:
@@ -157,10 +157,8 @@ Deployment details:
 - Orchestrator: HashiCorp Nomad
 - Driver: Docker
 - Container image: `vaultwarden/server:latest`
-- Deployment status: Successful
+- Deployment status: Running
 - Allocation status: Running
-- Health status: Healthy
-- Vaultwarden version observed: `1.37.5`
 
 Allocation IDs and dynamic ports can change after redeployment.
 
@@ -174,19 +172,75 @@ nomad alloc logs <allocation-id> vaultwarden
 
 Confirmed that Vaultwarden started successfully and Rocket launched on port 80 inside the container.
 
-Verified the HTTP response from the application backend:
+Verified the application response through the HTTPS endpoint:
 
 ```bash
-curl -I http://<node-ip>:<dynamic-port>
+curl -k -I https://vaultwarden.local
 ```
 
-The application returned:
+Result:
 
 ```text
 HTTP/1.1 200 OK
 ```
 
-### 5. Nginx Reverse Proxy and HTTPS — Completed
+### 5. Persistent Storage Restart Test — Completed
+
+Verified that the Vaultwarden database exists in the persistent host volume:
+
+```bash
+sudo ls -lah /opt/vaultwarden/data
+```
+
+Inspected the SQLite database tables:
+
+```bash
+sudo sqlite3 /opt/vaultwarden/data/db.sqlite3 ".tables"
+```
+
+Recorded the user count before restarting the allocation:
+
+```bash
+sudo sqlite3 /opt/vaultwarden/data/db.sqlite3 "SELECT COUNT(*) FROM users;"
+```
+
+Result before restart:
+
+```text
+1
+```
+
+Restarted the Vaultwarden allocation using Nomad:
+
+```bash
+nomad job restart vaultwarden
+```
+
+Restart result:
+
+```text
+Job restarted successfully!
+```
+
+Verified the user count after restart:
+
+```bash
+sudo sqlite3 /opt/vaultwarden/data/db.sqlite3 "SELECT COUNT(*) FROM users;"
+```
+
+Result after restart:
+
+```text
+1
+```
+
+**Test Result: PASSED**
+
+The user record remained available after restarting the Vaultwarden allocation, demonstrating that the persistent host volume retained the application database.
+
+Evidence: `screenshots/persistent-storage-restart-test.png`
+
+### 6. Nginx Reverse Proxy and HTTPS — Completed
 
 Configured Nginx as a reverse proxy for Vaultwarden.
 
@@ -237,7 +291,7 @@ HTTP/1.1 200 OK
 
 **Note:** The certificate is self-signed and therefore not automatically trusted by browsers. This is a local testing setup, not a production-trusted certificate.
 
-### 6. Test Account and Security Configuration — Completed
+### 7. Test Account and Security Configuration — Partially Completed
 
 Created a test user account through the Vaultwarden web interface.
 
@@ -251,27 +305,28 @@ env {
 }
 ```
 
-Generated a secure Admin Token and configured it through a local Nomad variable file rather than hardcoding it in the job source.
-
-The Admin Token was successfully used to authenticate into the Vaultwarden Admin Panel.
-
 Verified the environment variables inside the running allocation:
 
 ```bash
 nomad alloc exec <allocation-id> env | grep -E 'SIGNUPS_ALLOWED|INVITATIONS_ALLOWED'
 ```
 
-Admin authentication was successfully demonstrated.
+Both registration-related environment variables are configured as `false`.
+
+Generated a secure Admin Token and configured it through a local Nomad variable file rather than hardcoding it in the job source.
+
+Successfully authenticated into the Vaultwarden Admin Panel using the Admin Token.
 
 **Note:** Registration restriction is configured, but final browser-side verification remains pending.
 
-### 7. Admin Token and Secret Handling — Partially Completed
+### 8. Admin Token and Secret Handling — Partially Completed
 
 - Generated a random Admin Token using OpenSSL.
 - Stored the token in `secrets/admin-token.vars`.
 - Restricted local file permissions using `chmod 600`.
 - Added an `admin_token` variable to the Nomad job.
 - Used a variable file during validation and deployment.
+- Successfully authenticated into the Admin Panel.
 
 Deployment command:
 
@@ -289,15 +344,15 @@ The secret file must remain excluded from Git. Further documentation and review 
 
 - [ ] Complete Vaultwarden storage and database research with official documentation references.
 - [ ] Document what data needs backing up and what the Admin Token protects.
-- [ ] Demonstrate persistent data after restarting the Vaultwarden allocation.
-- [ ] Verify Bitwarden client login using the test account.
+- [x] Demonstrate persistent data after restarting the Vaultwarden allocation.
+- [ ] Verify Bitwarden client login using the test account over HTTPS.
 - [ ] Complete browser-side verification of disabled registration.
 - [ ] Configure scheduled backups.
 - [ ] Restore a backup into a fresh Vaultwarden instance.
 - [ ] Verify that restored test entries are available.
 - [ ] Complete secret storage documentation.
 - [ ] Document Vaultwarden's AGPL-3.0 license and implications for internal use.
-- [ ] Capture final assignment evidence and screenshots.
+- [ ] Capture remaining assignment evidence and screenshots.
 
 ## Security Considerations
 
@@ -317,18 +372,18 @@ The secret file must remain excluded from Git. Further documentation and review 
 | Environment preparation | Completed |
 | Nomad deployment | Completed |
 | Persistent host volume configuration | Completed |
-| Persistent restart verification | Pending |
+| Persistent restart verification | Completed |
 | Nginx reverse proxy | Completed |
 | Local HTTPS configuration | Completed |
 | Test account creation | Completed |
-| Signup restriction configuration | Completed |
+| Signup restriction configuration | Configured; verification pending |
 | Admin Token authentication | Completed |
 | Bitwarden client verification | Pending |
 | Scheduled backup | Pending |
 | Backup restoration | Pending |
 | Secret documentation | In progress |
 | AGPL-3.0 documentation | Pending |
-| Final assignment evidence | Pending |
+| Final assignment evidence | In progress |
 
 ## Project Information
 
@@ -342,4 +397,4 @@ The secret file must remain excluded from Git. Further documentation and review 
 
 ---
 
-*This project is currently under development. All remaining acceptance criteria will be verified before final submission.*
+*This project is currently under development. Remaining acceptance criteria will be verified before final submission.*
